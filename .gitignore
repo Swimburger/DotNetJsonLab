@@ -1,0 +1,13 @@
+bin/
+obj/
+dist/
+node_modules/
+test-results/
+playwright-report/
+.cf/
+.cloudflare/
+.wrangler/
+.env
+.env.*
+!.env.example
+.DS_Store

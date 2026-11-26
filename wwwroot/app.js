@@ -1,0 +1,1 @@
+globalThis.jsonLab={focus(id){requestAnimationFrame(()=>document.getElementById(id)?.focus({preventScroll:false}))},async copyText(text){try{await navigator.clipboard.writeText(text);return true}catch{return false}}};

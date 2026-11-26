@@ -1,0 +1,127 @@
+@page "/"
+@inject JsonLabEngine Engine
+@inject IJSRuntime JS
+
+<PageTitle>.NET JSON Lab — Test System.Text.Json options online</PageTitle>
+
+<main class="lab" aria-labelledby="main-heading">
+    <section class="intro">
+        <div><p class="eyebrow">Executable .NET documentation</p><h1 id="main-heading" tabindex="-1">See what your JSON becomes in .NET.</h1><p>Run the real .NET @Environment.Version <code>System.Text.Json</code> implementation, compare presets, diagnose paths, and copy complete C#.</p></div>
+        <aside class="privacy-note"><strong>Runs locally</strong><span>Your payload never leaves this browser. No Roslyn, arbitrary C#, uploads, or server execution.</span></aside>
+    </section>
+
+    <section class="workbench" aria-labelledby="workbench-heading">
+        <div class="heading-row"><div><p class="step-label">01 · Configure</p><h2 id="workbench-heading">Serialization workbench</h2></div>
+            <div class="field compact"><label for="experiment">Curated experiment</label><select id="experiment" name="experiment" @bind="selectedExperiment" @bind:after="LoadExperiment">@foreach (var item in JsonExperiments.All){<option value="@item.Key">@item.Label</option>}</select></div>
+        </div>
+        <p class="description">@CurrentExperiment.Description</p>
+
+        <form class="json-form" aria-labelledby="workbench-heading" @onsubmit="Run" @onsubmit:preventDefault>
+            <div class="config-grid">
+                <fieldset><legend>Operation</legend>
+                    @foreach (var choice in Enum.GetValues<JsonLabMode>()) { <label><input type="radio" name="mode" value="@choice" checked="@(mode == choice)" @onchange="() => SetMode(choice)"> @ModeLabel(choice)</label> }
+                </fieldset>
+                <fieldset><legend>Options profile</legend>
+                    @foreach (var choice in Enum.GetValues<JsonProfile>()) { <label><input type="radio" name="profile" value="@choice" checked="@(profile == choice)" @onchange="() => SetProfile(choice)"> @choice</label> }
+                </fieldset>
+                <div class="field"><label for="model">C# model template</label><select id="model" name="model" @bind="modelKey" @bind:after="ModelChanged">@foreach (var model in ModelTemplates.All){<option value="@model.Key">@model.Label</option>}</select><span class="hint">@CurrentModel.Description</span></div>
+            </div>
+
+            <fieldset class="options" disabled="@(profile != JsonProfile.Custom)"><legend>Custom JsonSerializerOptions</legend>
+                <div class="option-grid">
+                    <label><input type="checkbox" name="case-insensitive" @bind="caseInsensitive"> Case-insensitive property names</label>
+                    <label><input type="checkbox" name="comments" @bind="allowComments"> Skip comments</label>
+                    <label><input type="checkbox" name="trailing" @bind="allowTrailing"> Allow trailing commas</label>
+                    <label><input type="checkbox" name="required-constructors" @bind="respectRequiredConstructors"> Respect required constructor parameters</label>
+                    <label><input type="checkbox" name="enum-strings" @bind="enumAsString"> Enum strings</label>
+                    <label><input type="checkbox" name="indented" @bind="writeIndented"> Indented output</label>
+                </div>
+                <div class="select-grid">
+                    <div class="field"><label for="naming">Property naming policy</label><select id="naming" name="naming" @bind="namingPolicy">@foreach(var value in Enum.GetValues<NamingPolicyChoice>()){<option value="@value">@NamingLabel(value)</option>}</select></div>
+                    <div class="field"><label for="numbers">Number handling</label><select id="numbers" name="numbers" @bind="numberHandling">@foreach(var value in Enum.GetValues<NumberHandlingChoice>()){<option value="@value">@value</option>}</select></div>
+                    <div class="field"><label for="unmapped">Unmapped JSON members</label><select id="unmapped" name="unmapped" @bind="unmapped"><option value="@JsonUnmappedMemberHandling.Skip">Skip (default)</option><option value="@JsonUnmappedMemberHandling.Disallow">Disallow</option></select></div>
+                    <div class="field"><label for="ignore">Null/default output</label><select id="ignore" name="ignore" @bind="ignoreCondition"><option value="@JsonIgnoreCondition.Never">Write all (default)</option><option value="@JsonIgnoreCondition.WhenWritingNull">Omit null</option><option value="@JsonIgnoreCondition.WhenWritingDefault">Omit defaults</option></select></div>
+                </div>
+            </fieldset>
+
+            <div class="field payload-field"><label for="payload">JSON payload</label><span id="payload-hint" class="hint">Up to @JsonLabEngine.MaximumJsonLength.ToString("N0") characters. Evaluation happens only when you select Run.</span>
+                <textarea id="payload" name="payload" rows="16" maxlength="@JsonLabEngine.MaximumJsonLength" @bind="Json" @bind:event="oninput" aria-describedby="payload-hint@(Error is null ? null : " payload-error")" aria-invalid="@(Error is null ? "false" : "true")" required autocorrect="off" autocapitalize="none" spellcheck="false"></textarea>
+                @if (Error is not null) { <div id="payload-error" class="error"><strong>Error:</strong> @Error.Message @if(Error.Path is not null){<span>Path <code>@Error.Path</code></span>} @if(Error.LineNumber is not null){<span>line @(Error.LineNumber + 1), byte @(Error.BytePositionInLine + 1)</span>}</div> }
+            </div>
+            <div class="run-row"><button type="submit" class="primary">Run JSON</button><button type="button" @onclick="Reset">Reset experiment</button><p role="status" aria-live="polite">@status</p></div>
+        </form>
+    </section>
+
+    @if (result is not null)
+    {
+        <section class="results" aria-labelledby="results-heading">
+            <p class="step-label">02 · Compare</p><h2 id="results-heading" tabindex="-1">Profile comparison</h2>
+            <p>Run the same payload through General, Web, and your Custom settings. The selected profile is highlighted.</p>
+            <div class="comparison-grid">
+                @foreach (var item in result.Comparisons)
+                {
+                    <article class="comparison-card @(item.Profile == profile ? "selected" : null)"><div class="card-heading"><h3>@item.Profile</h3><span class="badge @(item.Success ? "success" : "failure")">@item.Classification</span></div><p>@item.Explanation</p>
+                        @if (item.Diagnostic is not null) { <dl class="diagnostic"><div><dt>Message</dt><dd>@item.Diagnostic.Message</dd></div><div><dt>Path</dt><dd><code>@(item.Diagnostic.Path ?? "—")</code></dd></div><div><dt>Location</dt><dd>@(item.Diagnostic.LineNumber is null ? "—" : $"line {item.Diagnostic.LineNumber + 1}, byte {item.Diagnostic.BytePositionInLine + 1}")</dd></div></dl> }
+                    </article>
+                }
+            </div>
+
+            @if (result.Selected.Success)
+            {
+                <div class="output-grid">
+                    <article class="output-card"><div class="card-heading"><h3>@OutputLabel</h3><button type="button" @onclick="CopyOutput">Copy output</button></div><pre><code>@result.Selected.Output</code></pre></article>
+                    <article class="output-card"><h3>Structural behavior</h3>
+                        @if (result.Selected.Differences.Count == 0) { <p class="empty">No structural differences. Property names, values, and JSON value kinds survived the operation.</p> }
+                        else { <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="diff-caption"><table><caption id="diff-caption">Before and after structural differences</caption><thead><tr><th scope="col">Path</th><th scope="col">Behavior</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>@foreach(var diff in result.Selected.Differences){<tr><th scope="row" data-label="Path"><code>@diff.Path</code></th><td data-label="Behavior">@diff.Kind</td><td data-label="Before"><code>@(diff.Before ?? "—")</code></td><td data-label="After"><code>@(diff.After ?? "—")</code></td></tr>}</tbody></table></div> }
+                    </article>
+                </div>
+                <section class="code-section" aria-labelledby="code-heading"><div class="card-heading"><div><p class="step-label">03 · Use it</p><h2 id="code-heading">Complete C#</h2></div><button type="button" @onclick="CopyCode">Copy C#</button></div><pre><code>@result.GeneratedCode</code></pre></section>
+            }
+        </section>
+    }
+
+    <section class="reference" aria-labelledby="reference-heading"><p class="step-label">Quick reference</p><h2 id="reference-heading">Defaults worth remembering</h2>
+        <div class="reference-grid">
+            @foreach(var card in ReferenceCards){<article><h3>@card.Title</h3><p class="default-value">@card.Default</p><p>@card.Direction</p><small>@card.Version</small></article>}
+        </div>
+    </section>
+    <section class="notes" aria-labelledby="notes-heading"><h2 id="notes-heading">Runtime and safety notes</h2><div class="reference-grid"><article><h3>Exact engine</h3><p>Results come from <code>System.Text.Json</code> on .NET @Environment.Version in Blazor WebAssembly.</p></article><article><h3>Typed, not arbitrary</h3><p>Experiments use curated C# model templates. This site does not compile or run arbitrary C#.</p></article><article><h3>Structural comparison</h3><p>Diffs compare JSON properties, array positions, values, and value kinds. Whitespace and property order are intentionally ignored.</p></article></div></section>
+</main>
+
+@code {
+    private string selectedExperiment = JsonExperiments.All[0].Key, modelKey = "person", json = "";
+    private JsonLabMode mode; private JsonProfile profile; private JsonLabResult? result; private JsonDiagnostic? Error;
+    private bool caseInsensitive, allowComments, allowTrailing, respectRequiredConstructors, enumAsString, writeIndented = true;
+    private NamingPolicyChoice namingPolicy; private NumberHandlingChoice numberHandling; private JsonUnmappedMemberHandling unmapped; private JsonIgnoreCondition ignoreCondition;
+    private string status = "Choose an experiment or edit the payload, then run it.";
+    private string Json { get => json; set { json = value; Error = null; } }
+    private JsonExperiment CurrentExperiment => JsonExperiments.All.Single(x => x.Key == selectedExperiment);
+    private ModelTemplate CurrentModel => ModelTemplates.All.Single(x => x.Key == modelKey);
+    private string OutputLabel => mode == JsonLabMode.Deserialize ? "Model projection" : "Serialized JSON";
+    private static readonly (string Title,string Default,string Direction,string Version)[] ReferenceCards =
+    [
+        ("Property names", "Case-sensitive by default", "Deserialize · Web changes this", ".NET Core 3.0+"),
+        ("Naming policy", "Unchanged by default", "Serialize; dictionary keys are separate", "Snake/kebab policies: .NET 8+"),
+        ("Comments", "Rejected", "Deserialize only", ".NET Core 3.0+"),
+        ("Trailing commas", "Rejected", "Deserialize only", ".NET Core 3.0+"),
+        ("Numbers in strings", "Rejected", "Deserialize; Web allows reads", ".NET 5+"),
+        ("Unknown members", "Skipped", "Deserialize", "Disallow: .NET 8+"),
+        ("Null/default members", "Written", "Serialize", "Ignore conditions: .NET 5+"),
+        ("Enum strings", "Converter required", "Both directions", "JsonStringEnumConverter"),
+        ("Required members", "Enforced", "Deserialize", "C# required: .NET 7+"),
+        ("Indented output", "Off", "Serialize", "Indent character/size: .NET 9+")
+    ];
+
+    protected override void OnInitialized() => LoadExperiment();
+    private void LoadExperiment(){var e=CurrentExperiment; modelKey=e.ModelKey; mode=e.Mode; profile=e.Profile; Apply(e.Settings); json=e.Json; result=null; Error=null; status=$"Loaded {e.Label}. Select Run JSON to evaluate it.";}
+    private void Apply(JsonLabSettings s){caseInsensitive=s.PropertyNameCaseInsensitive;namingPolicy=s.NamingPolicy;allowComments=s.AllowComments;allowTrailing=s.AllowTrailingCommas;numberHandling=s.NumberHandling;unmapped=s.UnmappedMemberHandling;ignoreCondition=s.DefaultIgnoreCondition;respectRequiredConstructors=s.RespectRequiredConstructorParameters;enumAsString=s.EnumAsString;writeIndented=s.WriteIndented;}
+    private JsonLabSettings Settings() => new(caseInsensitive,namingPolicy,allowComments,allowTrailing,numberHandling,unmapped,ignoreCondition,respectRequiredConstructors,enumAsString,writeIndented);
+    private void SetMode(JsonLabMode value){mode=value;result=null;Error=null;} private void SetProfile(JsonProfile value){profile=value;result=null;Error=null;}
+    private void ModelChanged(){json=CurrentModel.Json;result=null;Error=null;status=$"Loaded the {CurrentModel.Label} model payload.";}
+    private void Reset()=>LoadExperiment();
+    private async Task Run(){result=Engine.Evaluate(new(json,modelKey,mode,profile,Settings()));Error=result.Selected.Diagnostic;status=result.Selected.Success?$"{profile} accepted the payload. Compared all three profiles.":$"{profile} rejected the payload. Diagnostic details are shown.";await InvokeAsync(StateHasChanged);try{await JS.InvokeVoidAsync("jsonLab.focus",Error is null?"results-heading":"payload");}catch(JSException){}}
+    private async Task Copy(string? value,string success){try{if(await JS.InvokeAsync<bool>("jsonLab.copyText",value??""))status=success;else status="Copy failed. Select the text and copy it manually.";}catch(JSException){status="Copy failed. Select the text and copy it manually.";}}
+    private Task CopyOutput()=>Copy(result?.Selected.Output,"Output copied."); private Task CopyCode()=>Copy(result?.GeneratedCode,"C# copied.");
+    private static string ModeLabel(JsonLabMode value)=>value switch{JsonLabMode.Deserialize=>"Deserialize to model",JsonLabMode.Serialize=>"Serialize model values",_=>"Round-trip"};
+    private static string NamingLabel(NamingPolicyChoice value)=>value switch{NamingPolicyChoice.Unchanged=>"Unchanged (default)",NamingPolicyChoice.CamelCase=>"camelCase",NamingPolicyChoice.SnakeCaseLower=>"snake_case",_=>"kebab-case"};
+}

@@ -1,0 +1,1 @@
+export default {async fetch(request:Request,env:Env):Promise<Response>{try{return env.ASSETS.fetch(request)}catch(error){console.error(JSON.stringify({message:"static asset request failed",path:new URL(request.url).pathname,error:error instanceof Error?error.message:String(error)}));return new Response("Internal Server Error",{status:500})}}} satisfies ExportedHandler<Env>;
