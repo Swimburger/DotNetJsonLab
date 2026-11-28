@@ -3,6 +3,8 @@ import { expect,test } from "@playwright/test";
 test("compares real System.Text.Json profiles and generates C#",async({page})=>{
   await page.goto("/");
   await expect(page.getByRole("button",{name:"Run JSON"})).toBeVisible({timeout:60_000});
+  await expect(page.getByRole("heading",{name:"Test JSON"})).toBeVisible();
+  await expect(page.getByText(".NET JSON Tester",{exact:true})).toHaveCount(1);
   await page.getByRole("button",{name:"Run JSON"}).click();
   await expect(page.getByRole("heading",{name:"Profile comparison"})).toBeFocused();
   await expect(page.locator(".comparison-card")).toHaveCount(3);

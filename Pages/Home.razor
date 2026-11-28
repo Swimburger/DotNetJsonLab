@@ -4,14 +4,14 @@
 
 <PageTitle>.NET JSON Tester — Test System.Text.Json options online</PageTitle>
 
-<main class="lab" aria-labelledby="main-heading">
-    <section class="workbench" aria-labelledby="main-heading">
-        <div class="heading-row"><div><h1 id="main-heading" tabindex="-1">.NET JSON Tester</h1><p>See how <code>System.Text.Json</code> parses, serializes, and rejects your payload.</p></div>
+<main id="main-content" class="lab" tabindex="-1" aria-labelledby="task-heading">
+    <section class="workbench" aria-labelledby="task-heading">
+        <div class="heading-row"><div><h1 id="task-heading">Test JSON</h1><p>See how <code>System.Text.Json</code> parses, serializes, and rejects your payload.</p></div>
             <div class="field compact"><label for="experiment">Curated experiment</label><select id="experiment" name="experiment" @bind="selectedExperiment" @bind:after="LoadExperiment">@foreach (var item in JsonExperiments.All){<option value="@item.Key">@item.Label</option>}</select></div>
         </div>
         <p class="description">@CurrentExperiment.Description</p>
 
-        <form class="json-form" aria-labelledby="main-heading" @onsubmit="Run" @onsubmit:preventDefault>
+        <form class="json-form" aria-labelledby="task-heading" @onsubmit="Run" @onsubmit:preventDefault>
             <div class="field payload-field"><label for="payload">JSON payload</label><span id="payload-hint" class="hint">Up to @JsonLabEngine.MaximumJsonLength.ToString("N0") characters. Evaluation happens only when you select Run.</span>
                 <textarea id="payload" name="payload" rows="16" maxlength="@JsonLabEngine.MaximumJsonLength" @bind="Json" @bind:event="oninput" aria-describedby="payload-hint@(Error is null ? null : " payload-error")" aria-invalid="@(Error is null ? "false" : "true")" required autocorrect="off" autocapitalize="none" spellcheck="false"></textarea>
                 @if (Error is not null) { <div id="payload-error" class="error"><strong>Error:</strong> @Error.Message @if(Error.Path is not null){<span>Path <code>@Error.Path</code></span>} @if(Error.LineNumber is not null){<span>line @(Error.LineNumber + 1), byte @(Error.BytePositionInLine + 1)</span>}</div> }
