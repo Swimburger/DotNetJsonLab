@@ -6,7 +6,8 @@ test("compares real System.Text.Json profiles and generates C#",async({page})=>{
   await page.getByRole("button",{name:"Run JSON"}).click();
   await expect(page.getByRole("heading",{name:"Profile comparison"})).toBeFocused();
   await expect(page.locator(".comparison-card")).toHaveCount(3);
-  await expect(page.getByRole("heading",{name:"Complete C#"})).toBeVisible();
+  await page.getByText("C# for these settings",{exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Complete example"})).toBeVisible();
   await expect(page.locator(".code-section")).toContainText("JsonStringEnumConverter");
   await expect(page.getByRole("table",{name:"Before and after structural differences"})).toBeVisible();
 });
@@ -39,7 +40,7 @@ test("remains usable on a narrow touch layout",async({page})=>{
   const run=page.getByRole("button",{name:"Run JSON"});await expect(run).toBeVisible({timeout:60_000});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   expect(await run.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
-  await expect(page.getByRole("heading",{name:"Defaults worth remembering"})).toBeVisible();
+  await expect(page.getByText("System.Text.Json defaults worth remembering",{exact:true})).toBeVisible();
 });
 
 test("serves security headers SPA fallback and framework assets",async({page,request})=>{
