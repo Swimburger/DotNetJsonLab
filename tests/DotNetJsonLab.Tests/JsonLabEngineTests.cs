@@ -48,4 +48,24 @@ public sealed class JsonLabEngineTests
         Assert.Contains("record FeatureFlag", result.GeneratedCode);
         Assert.Contains("JsonSerializer.Serialize", result.GeneratedCode);
     }
+
+    [Fact]
+    public void SyntaxFailureReportsUtf8ByteAndCharacterPositions()
+    {
+        var result = engine.Evaluate(new("{\n  \"FirstName\": \"Ada\",\n  \"Age\": nope\n}", "person", JsonLabMode.Deserialize, JsonProfile.General, new()));
+        Assert.False(result.Selected.Success);
+        Assert.NotNull(result.Selected.Diagnostic!.LineNumber);
+        Assert.NotNull(result.Selected.Diagnostic.BytePositionInLine);
+        Assert.NotNull(result.Selected.Diagnostic.CharacterPositionInLine);
+    }
+
+    [Fact]
+    public void PreserveReferenceRoundTripsCycleMetadata()
+    {
+        const string json = """{"$id":"1","name":"first","next":{"$id":"2","name":"second","next":{"$ref":"1"}}}""";
+        var settings = new JsonLabSettings(true, NamingPolicyChoice.CamelCase, ReferenceHandling: ReferenceHandlingChoice.Preserve);
+        var result = engine.Evaluate(new(json, "graph", JsonLabMode.RoundTrip, JsonProfile.Custom, settings));
+        Assert.True(result.Selected.Success);
+        Assert.Contains("\"$ref\"", result.Selected.Output);
+    }
 }

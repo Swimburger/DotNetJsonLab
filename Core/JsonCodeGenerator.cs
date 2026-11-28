@@ -9,7 +9,7 @@ public static class JsonCodeGenerator
     public static string Generate(JsonLabRequest request)
     {
         var model = ModelTemplates.All.Single(x => x.Key == request.ModelKey);
-        var typeName = request.ModelKey switch { "person" => "Person", "order" => "Order", _ => "FeatureFlag" };
+        var typeName = request.ModelKey switch { "person" => "Person", "order" => "Order", "graph" => "GraphNode", _ => "FeatureFlag" };
         var builder = new StringBuilder("using System.Text.Json;\nusing System.Text.Json.Serialization;\n\n");
         builder.AppendLine(BuildOptions(request));
         builder.AppendLine();
@@ -44,7 +44,8 @@ var options = new JsonSerializerOptions
     UnmappedMemberHandling = JsonUnmappedMemberHandling.{{s.UnmappedMemberHandling}},
     DefaultIgnoreCondition = JsonIgnoreCondition.{{s.DefaultIgnoreCondition}},
     RespectRequiredConstructorParameters = {{s.RespectRequiredConstructorParameters.ToString().ToLowerInvariant()}},
-    WriteIndented = {{s.WriteIndented.ToString().ToLowerInvariant()}}
+    WriteIndented = {{s.WriteIndented.ToString().ToLowerInvariant()}},
+    ReferenceHandler = {{s.ReferenceHandling switch { ReferenceHandlingChoice.Preserve => "ReferenceHandler.Preserve", ReferenceHandlingChoice.IgnoreCycles => "ReferenceHandler.IgnoreCycles", _ => "null" }}}
 };
 """;
         if (s.EnumAsString) code += "options.Converters.Add(new JsonStringEnumConverter(options.PropertyNamingPolicy));\n";

@@ -29,7 +29,21 @@ public static class JsonExperiments
             """{"FirstName":"Margaret","Age":32,"Status":0}"""),
         new("ignore-defaults", "Omit nulls and defaults", "Serialize a model while omitting null, false, zero, and other default values.", "feature", JsonLabMode.Serialize, JsonProfile.Custom,
             new(NamingPolicy: NamingPolicyChoice.CamelCase, DefaultIgnoreCondition: System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault),
-            """{"Name":"dark-launch","Enabled":false,"RolloutPercentage":null}""")
+            """{"Name":"dark-launch","Enabled":false,"RolloutPercentage":null}"""),
+        new("invalid-syntax", "Find a syntax error", "See the exact JSON path, line, UTF-8 byte, and character position reported for malformed input.", "person", JsonLabMode.Deserialize, JsonProfile.General, new(),
+            """
+            {
+              "FirstName": "Ada",
+              "LastName": "Lovelace",
+              "Age": 36,
+            }
+            """),
+        new("enum-converter", "Enum string needs a converter", "A string enum is rejected by the defaults and accepted when JsonStringEnumConverter is enabled.", "person", JsonLabMode.Deserialize, JsonProfile.Custom,
+            new(PropertyNameCaseInsensitive: true, NamingPolicy: NamingPolicyChoice.CamelCase, EnumAsString: false),
+            """{"firstName":"Ada","lastName":"Lovelace","status":"Active"}"""),
+        new("reference-cycle", "$id/$ref object cycle", "ReferenceHandler.Preserve reconstructs and writes an object cycle using metadata properties.", "graph", JsonLabMode.RoundTrip, JsonProfile.Custom,
+            new(PropertyNameCaseInsensitive: true, NamingPolicy: NamingPolicyChoice.CamelCase, ReferenceHandling: ReferenceHandlingChoice.Preserve),
+            """{"$id":"1","name":"first","next":{"$id":"2","name":"second","next":{"$ref":"1"}}}""")
     ];
 }
 
@@ -66,6 +80,14 @@ public static class ModelTemplates
                 public required string Name { get; init; }
                 public bool Enabled { get; init; }
                 public int? RolloutPercentage { get; init; }
+            }
+            """),
+        new("graph", "Linked graph", "A recursive model that demonstrates $id/$ref preservation and reference cycles.", JsonExperiments.All.Single(x => x.Key == "reference-cycle").Json,
+            """
+            public sealed record GraphNode
+            {
+                public required string Name { get; init; }
+                public GraphNode? Next { get; init; }
             }
             """)
     ];

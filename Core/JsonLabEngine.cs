@@ -44,7 +44,13 @@ public sealed class JsonLabEngine
             UnmappedMemberHandling = custom.UnmappedMemberHandling,
             DefaultIgnoreCondition = custom.DefaultIgnoreCondition,
             RespectRequiredConstructorParameters = custom.RespectRequiredConstructorParameters,
-            WriteIndented = custom.WriteIndented
+            WriteIndented = custom.WriteIndented,
+            ReferenceHandler = custom.ReferenceHandling switch
+            {
+                ReferenceHandlingChoice.Preserve => ReferenceHandler.Preserve,
+                ReferenceHandlingChoice.IgnoreCycles => ReferenceHandler.IgnoreCycles,
+                _ => null
+            }
         };
         if (custom.EnumAsString) options.Converters.Add(new JsonStringEnumConverter(options.PropertyNamingPolicy));
         return options;
@@ -74,7 +80,7 @@ public sealed class JsonLabEngine
         }
         catch (JsonException ex)
         {
-            var diagnostic = new JsonDiagnostic(CleanMessage(ex.Message), ex.Path, ex.LineNumber, ex.BytePositionInLine);
+            var diagnostic = new JsonDiagnostic(CleanMessage(ex.Message), ex.Path, ex.LineNumber, ex.BytePositionInLine, CharacterPosition(request.Json, ex.LineNumber, ex.BytePositionInLine));
             return new(request.Profile, false, "Rejected", ExplainFailure(request.Profile, ex), null, diagnostic, []);
         }
         catch (NotSupportedException ex)
@@ -90,6 +96,7 @@ public sealed class JsonLabEngine
         "person" => JsonSerializer.Deserialize<Person>(json, options) ?? throw new JsonException("The JSON value was null."),
         "order" => JsonSerializer.Deserialize<Order>(json, options) ?? throw new JsonException("The JSON value was null."),
         "feature" => JsonSerializer.Deserialize<FeatureFlag>(json, options) ?? throw new JsonException("The JSON value was null."),
+        "graph" => JsonSerializer.Deserialize<GraphNode>(json, options) ?? throw new JsonException("The JSON value was null."),
         _ => throw new JsonException("Choose a supported model template.")
     };
 
@@ -150,7 +157,19 @@ public sealed class JsonLabEngine
     }
 
     private static string ExplainFailure(JsonProfile profile, JsonException ex)
-        => $"{profile} stopped at {ex.Path ?? "$"}. System.Text.Json reports line {(ex.LineNumber ?? 0) + 1}, byte {(ex.BytePositionInLine ?? 0) + 1}.";
+        => $"{profile} stopped at {ex.Path ?? "$"}. System.Text.Json reports a zero-based line and UTF-8 byte offset; the tester displays them as one-based values.";
+
+    private static long? CharacterPosition(string json, long? lineNumber, long? bytePosition)
+    {
+        if (lineNumber is null || bytePosition is null || lineNumber < 0 || bytePosition < 0) return null;
+        var lines = json.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        if (lineNumber >= lines.LongLength) return null;
+        var line = lines[(int)lineNumber.Value];
+        var bytes = System.Text.Encoding.UTF8.GetBytes(line);
+        var count = (int)Math.Min(bytePosition.Value, bytes.Length);
+        try { return new System.Text.UTF8Encoding(false, true).GetString(bytes, 0, count).Length; }
+        catch (System.Text.DecoderFallbackException) { return null; }
+    }
 
     private static string CleanMessage(string value)
     {

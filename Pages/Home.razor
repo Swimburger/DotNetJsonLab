@@ -1,6 +1,8 @@
 @page "/"
 @inject JsonLabEngine Engine
 @inject IJSRuntime JS
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Web
 
 <PageTitle>.NET JSON Tester — Test System.Text.Json options online</PageTitle>
 
@@ -11,10 +13,10 @@
         </div>
         <p class="description">@CurrentExperiment.Description</p>
 
-        <form class="json-form" aria-labelledby="task-heading" @onsubmit="Run" @onsubmit:preventDefault>
+        <form class="json-form" aria-labelledby="task-heading" @onsubmit="Run" @onsubmit:preventDefault @onkeydown="HandleShortcut">
             <div class="field payload-field"><label for="payload">JSON payload</label><span id="payload-hint" class="hint">Up to @JsonLabEngine.MaximumJsonLength.ToString("N0") characters. Evaluation happens only when you select Run.</span>
                 <textarea id="payload" name="payload" rows="16" maxlength="@JsonLabEngine.MaximumJsonLength" @bind="Json" @bind:event="oninput" aria-describedby="payload-hint@(Error is null ? null : " payload-error")" aria-invalid="@(Error is null ? "false" : "true")" required autocorrect="off" autocapitalize="none" spellcheck="false"></textarea>
-                @if (Error is not null) { <div id="payload-error" class="error"><strong>Error:</strong> @Error.Message @if(Error.Path is not null){<span>Path <code>@Error.Path</code></span>} @if(Error.LineNumber is not null){<span>line @(Error.LineNumber + 1), byte @(Error.BytePositionInLine + 1)</span>}</div> }
+                @if (Error is not null) { <div id="payload-error" class="error"><strong>Error:</strong> @Error.Message @if(Error.Path is not null){<span>Path <code>@Error.Path</code></span>} @if(Error.LineNumber is not null){<span>line @(Error.LineNumber + 1), UTF-8 byte @(Error.BytePositionInLine + 1)@if(Error.CharacterPositionInLine is not null){<text>, character @(Error.CharacterPositionInLine + 1)</text>}</span>}</div> }
             </div>
 
             <div class="config-grid">
@@ -42,10 +44,13 @@
                     <div class="field"><label for="numbers">Number handling</label><select id="numbers" name="numbers" @bind="numberHandling">@foreach(var value in Enum.GetValues<NumberHandlingChoice>()){<option value="@value">@value</option>}</select></div>
                     <div class="field"><label for="unmapped">Unmapped JSON members</label><select id="unmapped" name="unmapped" @bind="unmapped"><option value="@JsonUnmappedMemberHandling.Skip">Skip (default)</option><option value="@JsonUnmappedMemberHandling.Disallow">Disallow</option></select></div>
                     <div class="field"><label for="ignore">Null/default output</label><select id="ignore" name="ignore" @bind="ignoreCondition"><option value="@JsonIgnoreCondition.Never">Write all (default)</option><option value="@JsonIgnoreCondition.WhenWritingNull">Omit null</option><option value="@JsonIgnoreCondition.WhenWritingDefault">Omit defaults</option></select></div>
+                    <div class="field"><label for="references">Object references</label><select id="references" name="references" @bind="referenceHandling">@foreach(var value in Enum.GetValues<ReferenceHandlingChoice>()){<option value="@value">@ReferenceLabel(value)</option>}</select></div>
                 </div>
             </fieldset></details>
 
-            <div class="run-row"><button type="submit" class="primary">Run JSON</button><button type="button" @onclick="Reset">Reset experiment</button><p role="status" aria-live="polite">@status</p></div>
+            <div class="run-row action-row"><button type="submit" class="primary">Run JSON <span class="shortcut">Ctrl/⌘ Enter</span></button><button type="button" @onclick="CopyOutput" disabled="@(result?.Selected.Success != true)">Copy result</button><button type="button" @onclick="CopyShareLink">Copy link</button><button type="button" @onclick="Reset">Reset</button></div>
+            <div class="memory-row"><label><input type="checkbox" checked="@rememberOnDevice" @onchange="ToggleRemember"> Remember this work on this device</label>@if(rememberOnDevice){<button type="button" class="text-button" @onclick="ForgetSavedWork">Forget saved work</button>}<span>Do not remember secrets or production payloads.</span></div>
+            <p class="status" role="status" aria-live="polite">@status</p>
         </form>
     </section>
 
@@ -54,14 +59,9 @@
         <section class="results" aria-labelledby="results-heading">
             <h2 id="results-heading" tabindex="-1">Profile comparison</h2>
             <p class="description">The same payload through General, Web, and your Custom settings.</p>
-            <div class="comparison-grid">
-                @foreach (var item in result.Comparisons)
-                {
-                    <article class="comparison-card @(item.Profile == profile ? "selected" : null)"><div class="card-heading"><h3>@item.Profile</h3><span class="badge @(item.Success ? "success" : "failure")">@item.Classification</span></div><p>@item.Explanation</p>
-                        @if (item.Diagnostic is not null) { <dl class="diagnostic"><div><dt>Message</dt><dd>@item.Diagnostic.Message</dd></div><div><dt>Path</dt><dd><code>@(item.Diagnostic.Path ?? "—")</code></dd></div><div><dt>Location</dt><dd>@(item.Diagnostic.LineNumber is null ? "—" : $"line {item.Diagnostic.LineNumber + 1}, byte {item.Diagnostic.BytePositionInLine + 1}")</dd></div></dl> }
-                    </article>
-                }
-            </div>
+            <div class="table-wrapper profile-table" tabindex="0" role="region" aria-labelledby="profiles-caption"><table><caption id="profiles-caption">General, Web, and Custom option behavior</caption><thead><tr><th scope="col">Profile</th><th scope="col">Outcome</th><th scope="col">Why</th><th scope="col">Diagnostic</th></tr></thead><tbody>
+                @foreach (var item in result.Comparisons){<tr class="@(item.Profile == profile ? "selected" : null)"><th scope="row" data-label="Profile">@item.Profile @if(item.Profile == profile){<span class="selected-label">selected</span>}</th><td data-label="Outcome"><span class="badge @(item.Success ? "success" : "failure")">@item.Classification</span></td><td data-label="Why">@item.Explanation</td><td data-label="Diagnostic">@if(item.Diagnostic is not null){<span><code>@(item.Diagnostic.Path ?? "$")</code> · @item.Diagnostic.Message @if(item.Diagnostic.LineNumber is not null){<text> (line @(item.Diagnostic.LineNumber + 1), byte @(item.Diagnostic.BytePositionInLine + 1))</text>}</span>}else{<span>—</span>}</td></tr>}
+            </tbody></table></div>
 
             @if (result.Selected.Success)
             {
@@ -78,10 +78,9 @@
     }
 
     <details class="reference"><summary id="reference-heading">System.Text.Json defaults worth remembering</summary><div class="details-content">
-        <div class="reference-grid">
-            @foreach(var card in ReferenceCards){<article><h3>@card.Title</h3><p class="default-value">@card.Default</p><p>@card.Direction</p><small>@card.Version</small></article>}
-        </div>
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="defaults-caption"><table><caption id="defaults-caption">Important serializer defaults</caption><thead><tr><th scope="col">Behavior</th><th scope="col">Default</th><th scope="col">Applies to</th><th scope="col">Availability</th></tr></thead><tbody>@foreach(var card in ReferenceCards){<tr><th scope="row" data-label="Behavior">@card.Title</th><td data-label="Default">@card.Default</td><td data-label="Applies to">@card.Direction</td><td data-label="Availability">@card.Version</td></tr>}</tbody></table></div>
         <p class="runtime-note">Runs locally with <code>System.Text.Json</code> on .NET @Environment.Version WebAssembly. Experiments use curated model types and do not run arbitrary C#.</p>
+        <p class="runtime-note"><a href="https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/overview" target="_blank" rel="noreferrer">System.Text.Json overview</a> · <a href="https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/handle-overflow" target="_blank" rel="noreferrer">Unknown properties</a> · <a href="https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/preserve-references" target="_blank" rel="noreferrer">Reference handling</a> · <a href="https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/source-generation" target="_blank" rel="noreferrer">Source generation</a></p>
     </div></details>
 </main>
 
@@ -89,9 +88,10 @@
     private string selectedExperiment = JsonExperiments.All[0].Key, modelKey = "person", json = "";
     private JsonLabMode mode; private JsonProfile profile; private JsonLabResult? result; private JsonDiagnostic? Error;
     private bool caseInsensitive, allowComments, allowTrailing, respectRequiredConstructors, enumAsString, writeIndented = true;
-    private NamingPolicyChoice namingPolicy; private NumberHandlingChoice numberHandling; private JsonUnmappedMemberHandling unmapped; private JsonIgnoreCondition ignoreCondition;
+    private NamingPolicyChoice namingPolicy; private NumberHandlingChoice numberHandling; private JsonUnmappedMemberHandling unmapped; private JsonIgnoreCondition ignoreCondition; private ReferenceHandlingChoice referenceHandling;
     private string status = "Choose an experiment or edit the payload, then run it.";
-    private string Json { get => json; set { json = value; Error = null; } }
+    private bool rememberOnDevice, restoredBrowserState;
+    private string Json { get => json; set { json = value; Error = null; result = null; } }
     private JsonExperiment CurrentExperiment => JsonExperiments.All.Single(x => x.Key == selectedExperiment);
     private ModelTemplate CurrentModel => ModelTemplates.All.Single(x => x.Key == modelKey);
     private string OutputLabel => mode == JsonLabMode.Deserialize ? "Model projection" : "Serialized JSON";
@@ -106,19 +106,39 @@
         ("Null/default members", "Written", "Serialize", "Ignore conditions: .NET 5+"),
         ("Enum strings", "Converter required", "Both directions", "JsonStringEnumConverter"),
         ("Required members", "Enforced", "Deserialize", "C# required: .NET 7+"),
-        ("Indented output", "Off", "Serialize", "Indent character/size: .NET 9+")
+        ("Indented output", "Off", "Serialize", "Indent character/size: .NET 9+"),
+        ("Object references", "Cycles throw", "Both directions", "Preserve / IgnoreCycles: .NET 5+"),
+        ("Source generation", "Metadata must be declared at build time", "Both directions", "JsonSerializerContext")
     ];
 
     protected override void OnInitialized() => LoadExperiment();
-    private void LoadExperiment(){var e=CurrentExperiment; modelKey=e.ModelKey; mode=e.Mode; profile=e.Profile; Apply(e.Settings); json=e.Json; result=null; Error=null; status=$"Loaded {e.Label}. Select Run JSON to evaluate it.";}
-    private void Apply(JsonLabSettings s){caseInsensitive=s.PropertyNameCaseInsensitive;namingPolicy=s.NamingPolicy;allowComments=s.AllowComments;allowTrailing=s.AllowTrailingCommas;numberHandling=s.NumberHandling;unmapped=s.UnmappedMemberHandling;ignoreCondition=s.DefaultIgnoreCondition;respectRequiredConstructors=s.RespectRequiredConstructorParameters;enumAsString=s.EnumAsString;writeIndented=s.WriteIndented;}
-    private JsonLabSettings Settings() => new(caseInsensitive,namingPolicy,allowComments,allowTrailing,numberHandling,unmapped,ignoreCondition,respectRequiredConstructors,enumAsString,writeIndented);
-    private void SetMode(JsonLabMode value){mode=value;result=null;Error=null;} private void SetProfile(JsonProfile value){profile=value;result=null;Error=null;}
-    private void ModelChanged(){json=CurrentModel.Json;result=null;Error=null;status=$"Loaded the {CurrentModel.Label} model payload.";}
-    private void Reset()=>LoadExperiment();
-    private async Task Run(){result=Engine.Evaluate(new(json,modelKey,mode,profile,Settings()));Error=result.Selected.Diagnostic;status=result.Selected.Success?$"{profile} accepted the payload. Compared all three profiles.":$"{profile} rejected the payload. Diagnostic details are shown.";await InvokeAsync(StateHasChanged);try{await JS.InvokeVoidAsync("jsonLab.focus",Error is null?"results-heading":"payload");}catch(JSException){}}
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(!firstRender)return;
+        try{var initial=await JS.InvokeAsync<BrowserStateEnvelope?>("jsonLab.getInitialState");rememberOnDevice=initial?.Remember??false;if(!string.IsNullOrWhiteSpace(initial?.Payload)){var restored=JsonSerializer.Deserialize<PersistedState>(initial.Payload,StateJsonOptions);status=restored is not null&&ApplyState(restored)?(initial.Source=="share"?"Loaded settings from the shared link.":"Restored remembered work from this device."):"The saved or shared state was invalid, so the default experiment was loaded.";}}
+        catch(Exception ex) when(ex is JSException or JsonException){status="Browser state could not be restored; the default experiment is ready.";}
+        restoredBrowserState=true;StateHasChanged();
+    }
+    private void LoadExperiment(){var e=CurrentExperiment; modelKey=e.ModelKey; mode=e.Mode; profile=e.Profile; Apply(e.Settings); json=e.Json; result=null; Error=null; status=$"Loaded {e.Label}. Select Run JSON to evaluate it.";_ = SaveRemembered();}
+    private void Apply(JsonLabSettings s){caseInsensitive=s.PropertyNameCaseInsensitive;namingPolicy=s.NamingPolicy;allowComments=s.AllowComments;allowTrailing=s.AllowTrailingCommas;numberHandling=s.NumberHandling;unmapped=s.UnmappedMemberHandling;ignoreCondition=s.DefaultIgnoreCondition;respectRequiredConstructors=s.RespectRequiredConstructorParameters;enumAsString=s.EnumAsString;writeIndented=s.WriteIndented;referenceHandling=s.ReferenceHandling;}
+    private JsonLabSettings Settings() => new(caseInsensitive,namingPolicy,allowComments,allowTrailing,numberHandling,unmapped,ignoreCondition,respectRequiredConstructors,enumAsString,writeIndented,referenceHandling);
+    private void SetMode(JsonLabMode value){mode=value;result=null;Error=null;_ = SaveRemembered();} private void SetProfile(JsonProfile value){profile=value;result=null;Error=null;_ = SaveRemembered();}
+    private void ModelChanged(){json=CurrentModel.Json;result=null;Error=null;status=$"Loaded the {CurrentModel.Label} model payload.";_ = SaveRemembered();}
+    private async Task Reset(){LoadExperiment();try{await JS.InvokeVoidAsync("jsonLab.clearShareFragment");}catch(JSException){}await SaveRemembered();}
+    private async Task Run(){result=Engine.Evaluate(new(json,modelKey,mode,profile,Settings()));Error=result.Selected.Diagnostic;status=result.Selected.Success?$"{profile} accepted the payload. Compared all three profiles.":$"{profile} rejected the payload. Diagnostic details are shown.";await SaveRemembered();await InvokeAsync(StateHasChanged);try{await JS.InvokeVoidAsync("jsonLab.focus",Error is null?"results-heading":"payload");}catch(JSException){}}
     private async Task Copy(string? value,string success){try{if(await JS.InvokeAsync<bool>("jsonLab.copyText",value??""))status=success;else status="Copy failed. Select the text and copy it manually.";}catch(JSException){status="Copy failed. Select the text and copy it manually.";}}
     private Task CopyOutput()=>Copy(result?.Selected.Output,"Output copied."); private Task CopyCode()=>Copy(result?.GeneratedCode,"C# copied.");
+    private async Task CopyShareLink(){try{var outcome=await JS.InvokeAsync<string>("jsonLab.copyShareUrl",JsonSerializer.Serialize(CreateState(),StateJsonOptions));status=outcome switch{"copied"=>"Share link copied. Anyone with it can see the included payload and settings.","too-large"=>"This payload is too large for a reliable share link. Shorten it and try again.",_=>"The link could not be copied. Your payload remains in this browser."};}catch(JSException){status="The link could not be copied. Your payload remains in this browser.";}}
+    private async Task ToggleRemember(ChangeEventArgs args){rememberOnDevice=args.Value is true;if(rememberOnDevice){await SaveRemembered(true);status="This work will be remembered on this device.";}else{try{await JS.InvokeVoidAsync("jsonLab.clearSavedState");}catch(JSException){}status="Remembering is off and saved work was removed.";}}
+    private async Task ForgetSavedWork(){rememberOnDevice=false;try{await JS.InvokeVoidAsync("jsonLab.clearSavedState");}catch(JSException){}status="Saved work was removed from this device.";}
+    private async Task SaveRemembered(bool force=false){if(!rememberOnDevice||(!restoredBrowserState&&!force))return;try{await JS.InvokeVoidAsync("jsonLab.saveState",JsonSerializer.Serialize(CreateState(),StateJsonOptions));}catch(JSException){status="This browser could not save the current work.";}}
+    private Task HandleShortcut(KeyboardEventArgs args)=>(args.CtrlKey||args.MetaKey)&&args.Key=="Enter"?Run():Task.CompletedTask;
     private static string ModeLabel(JsonLabMode value)=>value switch{JsonLabMode.Deserialize=>"Deserialize to model",JsonLabMode.Serialize=>"Serialize model values",_=>"Round-trip"};
     private static string NamingLabel(NamingPolicyChoice value)=>value switch{NamingPolicyChoice.Unchanged=>"Unchanged (default)",NamingPolicyChoice.CamelCase=>"camelCase",NamingPolicyChoice.SnakeCaseLower=>"snake_case",_=>"kebab-case"};
+    private static string ReferenceLabel(ReferenceHandlingChoice value)=>value switch{ReferenceHandlingChoice.Preserve=>"Preserve with $id/$ref",ReferenceHandlingChoice.IgnoreCycles=>"Ignore cycles",_=>"Default (cycles throw)"};
+    private PersistedState CreateState()=>new(selectedExperiment,modelKey,json,(int)mode,(int)profile,Settings());
+    private bool ApplyState(PersistedState state){if(state.Json is null||state.Json.Length>JsonLabEngine.MaximumJsonLength||!Enum.IsDefined(typeof(JsonLabMode),state.Mode)||!Enum.IsDefined(typeof(JsonProfile),state.Profile)||ModelTemplates.All.All(x=>x.Key!=state.ModelKey))return false;selectedExperiment=JsonExperiments.All.Any(x=>x.Key==state.SelectedExperiment)?state.SelectedExperiment:JsonExperiments.All[0].Key;modelKey=state.ModelKey;json=state.Json;mode=(JsonLabMode)state.Mode;profile=(JsonProfile)state.Profile;Apply(state.Settings);result=null;Error=null;return true;}
+    private static readonly JsonSerializerOptions StateJsonOptions=new(JsonSerializerDefaults.Web);
+    private sealed record PersistedState(string SelectedExperiment,string ModelKey,string Json,int Mode,int Profile,JsonLabSettings Settings);
+    private sealed record BrowserStateEnvelope(string? Payload,string? Source,bool Remember);
 }
