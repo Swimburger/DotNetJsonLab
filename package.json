@@ -1,5 +1,5 @@
 {
   "name":"dotnet-json-lab","private":true,"type":"module","engines":{"node":">=22.18"},"packageManager":"pnpm@12.23.0",
   "scripts":{"build":"./build.sh","build:cloudflare":"pnpm run build && cf build","deploy":"pnpm run build:cloudflare && cf deploy --prebuilt","test:e2e":"playwright test"},
-  "devDependencies":{"@playwright/test":"1.65.1","cf":"1.0.0-rc.7","wrangler":"4.169.1"}
+  "devDependencies":{"@playwright/test":"1.65.1","cf":"1.0.0-rc.7","wrangler":"4.171.1"}
 }
